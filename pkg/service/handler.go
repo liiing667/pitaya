@@ -75,6 +75,7 @@ type (
 		agentFactory     agent.AgentFactory
 		handlerPool      *HandlerPool
 		handlers         map[string]*component.Handler // all handler method
+		draining         int32
 		// dispatch worker pool counters (atomic): numDispatch is the number of running
 		// Dispatch goroutines, busyDispatch how many are currently processing a message
 		numDispatch  int32
@@ -172,6 +173,12 @@ func (h *HandlerService) ReportMetrics() {
 		int(atomic.LoadInt32(&h.busyDispatch)),
 		int(atomic.LoadInt32(&h.numDispatch)),
 	)
+}
+
+// SetDraining sets the draining flag to prevent new requests from being processed.
+func (h *HandlerService) SetDraining() {
+	atomic.StoreInt32(&h.draining, 1)
+	logger.Log.Info("Handler service draining: new requests will be rejected")
 }
 
 // Register registers components
@@ -310,6 +317,15 @@ func (h *HandlerService) processPacket(a agent.Agent, p *packet.Packet) error {
 		if err != nil {
 			return err
 		}
+
+		if atomic.LoadInt32(&h.draining) == 1 {
+			logger.Log.Warnf("Server is draining, rejecting new request from session %d, route %s", a.GetSession().ID(), msg.Route)
+			if msg.Type == message.Request {
+				a.AnswerWithError(context.Background(), msg.ID, fmt.Errorf("server is draining, new requests are not accepted"))
+			}
+			return nil
+		}
+
 		h.processMessage(a, msg)
 
 	case packet.Heartbeat:
@@ -385,7 +401,23 @@ func (h *HandlerService) localProcess(ctx context.Context, a agent.Agent, route 
 		mid = 0
 	}
 
+	// Track local handler processing as in-flight for drain coordination
+	sess := a.GetSession()
+	requestID := ""
+	if ctx != nil {
+		if rid := pcontext.GetFromPropagateCtx(ctx, constants.RequestIDKey); rid != nil {
+			if ridStr, ok := rid.(string); ok {
+				requestID = ridStr
+			}
+		}
+	}
+	if requestID != "" {
+		sess.SetRequestInFlight(requestID, msg.Route, true)
+		defer sess.SetRequestInFlight(requestID, "", false)
+	}
+
 	ret, err := h.handlerPool.ProcessHandlerMessage(ctx, route, h.serializer, h.handlerHooks, a.GetSession(), msg.Data, msg.Type, false)
+
 	if msg.Type != message.Notify {
 		if err != nil {
 			logger.Log.Errorf("Failed to process handler message: %s", err.Error())

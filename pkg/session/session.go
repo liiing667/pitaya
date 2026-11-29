@@ -284,10 +284,11 @@ func (pool *sessionPoolImpl) OnSessionClose(f func(s Session)) {
 	pool.SessionCloseCallbacks = append(pool.SessionCloseCallbacks, f)
 }
 
-// CloseAll calls Close on all sessions
+// CloseAll calls Close on all sessions, skipping those with in-flight requests
 func (pool *sessionPoolImpl) CloseAll() {
 	logger.Log.Infof("closing all sessions, %d sessions", pool.SessionCount)
 	for pool.SessionCount > 0 {
+		anyInFlight := false
 		pool.sessionsByID.Range(func(_, value interface{}) bool {
 			s := value.(Session)
 			if s.HasRequestsInFlight() {
@@ -297,14 +298,18 @@ func (pool *sessionPoolImpl) CloseAll() {
 					logger.Log.Debugf("Session for user %s is waiting on a response for route %s from a remote server. Delaying session close.", s.UID(), route)
 				}
 				reqsInFlight.mu.RUnlock()
-				return false
-			} else {
-				s.Close()
-				return true
+				anyInFlight = true
+				return true // continue iterating other sessions
 			}
+			s.Close()
+			logger.Log.Debugf("Session closed during drain: id=%d, uid=%s", s.ID(), s.UID())
+			return true
 		})
 		logger.Log.Debugf("%d sessions remaining", pool.SessionCount)
 		if pool.SessionCount > 0 {
+			if anyInFlight {
+				logger.Log.Debugf("waiting for in-flight requests to complete before closing remaining sessions")
+			}
 			time.Sleep(100 * time.Millisecond)
 		}
 	}

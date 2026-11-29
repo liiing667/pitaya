@@ -354,6 +354,7 @@ func (app *App) Start() {
 		if app.config.Session.Drain.Enabled && s == syscall.SIGTERM {
 			logger.Log.Info("Session drain is enabled, draining all sessions before shutting down")
 			timeoutTimer := time.NewTimer(app.config.Session.Drain.Timeout)
+			app.handlerService.SetDraining()
 			app.startModuleSessionDraining()
 		loop:
 			for {

@@ -331,6 +331,21 @@ func (mr *MockPitayaMockRecorder) GroupMembers(arg0, arg1 interface{}) *gomock.C
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GroupMembers", reflect.TypeOf((*MockPitaya)(nil).GroupMembers), arg0, arg1)
 }
 
+// GroupNextBroadcastRound mocks base method.
+func (m *MockPitaya) GroupNextBroadcastRound(arg0 context.Context, arg1 string) (int64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GroupNextBroadcastRound", arg0, arg1)
+	ret0, _ := ret[0].(int64)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GroupNextBroadcastRound indicates an expected call of GroupNextBroadcastRound.
+func (mr *MockPitayaMockRecorder) GroupNextBroadcastRound(arg0, arg1 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GroupNextBroadcastRound", reflect.TypeOf((*MockPitaya)(nil).GroupNextBroadcastRound), arg0, arg1)
+}
+
 // GroupRemoveAll mocks base method.
 func (m *MockPitaya) GroupRemoveAll(arg0 context.Context, arg1 string) error {
 	m.ctrl.T.Helper()

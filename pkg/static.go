@@ -174,6 +174,11 @@ func GroupBroadcast(ctx context.Context, frontendType, groupName, route string, 
 	return DefaultApp.GroupBroadcast(ctx, frontendType, groupName, route, v)
 }
 
+func GroupNextBroadcastRound(ctx context.Context, groupName string) (int64, error) {
+	return DefaultApp.GroupNextBroadcastRound(ctx, groupName)
+}
+
+
 func GroupContainsMember(ctx context.Context, groupName, uid string) (bool, error) {
 	return DefaultApp.GroupContainsMember(ctx, groupName, uid)
 }

@@ -82,3 +82,7 @@ func TestMemoryCount(t *testing.T) {
 func TestMemoryMembers(t *testing.T) {
 	testMembers(memoryGroupService, t)
 }
+
+func TestMemoryGroupNextBroadcastRound(t *testing.T) {
+	testGroupNextBroadcastRound(memoryGroupService, t)
+}

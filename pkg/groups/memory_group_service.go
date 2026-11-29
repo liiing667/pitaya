@@ -3,6 +3,7 @@ package groups
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/topfreegames/pitaya/v3/pkg/config"
@@ -27,6 +28,7 @@ type MemoryGroupService struct {
 // MemoryGroup is the struct stored in each group key(which is the name of the group)
 type MemoryGroup struct {
 	Uids        []string
+	broadcastRound int64
 	LastRefresh int64
 	TTL         int64
 }
@@ -120,6 +122,22 @@ func (c *MemoryGroupService) GroupMembers(ctx context.Context, groupName string)
 	copy(uids, mg.Uids)
 
 	return uids, nil
+}
+
+// GroupNextBroadcastRound atomically advances and returns the next broadcast
+// round number for the group. The caller should use the returned round as a
+// generation marker: members returned by GroupMembers after this call are the
+// intended recipients for this round.
+func (c *MemoryGroupService) GroupNextBroadcastRound(ctx context.Context, groupName string) (int64, error) {
+	memoryGroupsMu.Lock()
+	defer memoryGroupsMu.Unlock()
+
+	mg, ok := memoryGroups[groupName]
+	if !ok {
+		return 0, constants.ErrGroupNotFound
+	}
+	round := atomic.AddInt64(&mg.broadcastRound, 1)
+	return round, nil
 }
 
 // GroupContainsMember check whether an UID is contained in given group or not

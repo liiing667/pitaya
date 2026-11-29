@@ -114,3 +114,10 @@ func TestEtcdMembers(t *testing.T) {
 	defer etcdGroupService.Close()
 	testMembers(etcdGroupService, t)
 }
+
+func TestEtcdGroupNextBroadcastRound(t *testing.T) {
+	cluster, etcdGroupService := setup(t)
+	defer cluster.Terminate(t)
+	defer etcdGroupService.Close()
+	testGroupNextBroadcastRound(etcdGroupService, t)
+}

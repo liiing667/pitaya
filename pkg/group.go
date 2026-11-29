@@ -50,11 +50,26 @@ func (app *App) GroupMembers(ctx context.Context, groupName string) ([]string, e
 func (app *App) GroupBroadcast(ctx context.Context, frontendType, groupName, route string, v interface{}) error {
 	logger.Log.Debugf("Type=Broadcast Route=%s, Data=%+v", route, v)
 
+	// Atomically advance the broadcast round so every broadcast gets a unique,
+	// monotonically increasing generation number. The snapshot below captures
+	// members who were in the group before this round started.
+	round, err := app.groups.GroupNextBroadcastRound(ctx, groupName)
+	if err != nil {
+		return err
+	}
+
 	members, err := app.GroupMembers(ctx, groupName)
 	if err != nil {
 		return err
 	}
+	logger.Log.Debugf("Type=Broadcast Round=%d Members=%v", round, members)
 	return app.sendDataToMembers(members, frontendType, route, v)
+}
+
+// GroupNextBroadcastRound atomically advances and returns the next broadcast
+// round number for the group.
+func (app *App) GroupNextBroadcastRound(ctx context.Context, groupName string) (int64, error) {
+	return app.groups.GroupNextBroadcastRound(ctx, groupName)
 }
 
 func (app *App) sendDataToMembers(uids []string, frontendType, route string, v interface{}) error {

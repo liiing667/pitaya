@@ -109,6 +109,7 @@ type Pitaya interface {
 	GroupCreateWithTTL(ctx context.Context, groupName string, ttlTime time.Duration) error
 	GroupMembers(ctx context.Context, groupName string) ([]string, error)
 	GroupBroadcast(ctx context.Context, frontendType, groupName, route string, v interface{}) error
+	GroupNextBroadcastRound(ctx context.Context, groupName string) (int64, error)
 	GroupContainsMember(ctx context.Context, groupName, uid string) (bool, error)
 	GroupAddMember(ctx context.Context, groupName, uid string) error
 	GroupRemoveMember(ctx context.Context, groupName, uid string) error

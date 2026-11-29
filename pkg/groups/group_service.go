@@ -15,6 +15,7 @@ type (
 		GroupCreateWithTTL(ctx context.Context, groupName string, ttlTime time.Duration) error
 		GroupDelete(ctx context.Context, groupName string) error
 		GroupMembers(ctx context.Context, groupName string) ([]string, error)
+		GroupNextBroadcastRound(ctx context.Context, groupName string) (int64, error)
 		GroupRemoveAll(ctx context.Context, groupName string) error
 		GroupRemoveMember(ctx context.Context, groupName, uid string) error
 		GroupRenewTTL(ctx context.Context, groupName string) error

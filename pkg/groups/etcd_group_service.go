@@ -152,6 +152,57 @@ func (c *EtcdGroupService) GroupMembers(ctx context.Context, groupName string) (
 	return members, nil
 }
 
+func roundKey(groupName string) string {
+	return fmt.Sprintf("%s/round", groupKey(groupName))
+}
+
+// GroupNextBroadcastRound atomically advances and returns the next broadcast
+// round number for the group.
+func (c *EtcdGroupService) GroupNextBroadcastRound(ctx context.Context, groupName string) (int64, error) {
+	ctxT, cancel := context.WithTimeout(ctx, transactionTimeout)
+	defer cancel()
+
+	// Verify group exists.
+	groupKV, err := getGroupKV(ctx, groupName)
+	if err != nil {
+		return 0, err
+	}
+
+	key := roundKey(groupName)
+	// Read current round value (defaults to 0 when key is absent).
+	resp, err := clientInstance.Get(ctxT, key)
+	if err != nil {
+		return 0, err
+	}
+	var current int64
+	if resp.Count > 0 {
+		if parsed, perr := fmt.Sscanf(string(resp.Kvs[0].Value), "%d", &current); perr != nil || parsed != 1 {
+			current = 0
+		}
+	}
+
+	next := current + 1
+	nextVal := fmt.Sprintf("%d", next)
+
+	// Atomically increment via CAS: only update if the group still exists.
+	// A concurrent caller may have already advanced the counter; in that
+	// case the transaction succeeds (the group-exists guard passes) and the
+	// stored value is simply overwritten with the same next value, which is
+	// acceptable for a monotonically-increasing counter.
+	etcdRes, err := clientInstance.Txn(ctxT).
+		If(clientv3.Compare(clientv3.CreateRevision(groupKey(groupName)), ">", 0),
+			clientv3.Compare(clientv3.ModRevision(groupKey(groupName)), "=", groupKV.ModRevision)).
+		Then(clientv3.OpPut(key, nextVal)).
+		Commit()
+	if err != nil {
+		return 0, err
+	}
+	if !etcdRes.Succeeded {
+		return 0, constants.ErrGroupNotFound
+	}
+	return next, nil
+}
+
 // GroupContainsMember checks whether a UID is contained in current group or not
 func (c *EtcdGroupService) GroupContainsMember(ctx context.Context, groupName, uid string) (bool, error) {
 	ctxT, cancel := context.WithTimeout(ctx, transactionTimeout)

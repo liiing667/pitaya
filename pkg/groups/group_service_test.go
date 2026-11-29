@@ -281,3 +281,23 @@ func testMembers(gs GroupService, t *testing.T) {
 	assert.NoError(t, err)
 	assert.ElementsMatch(t, []string{"someid1", "someid2"}, res)
 }
+
+func testGroupNextBroadcastRound(gs GroupService, t *testing.T) {
+	ctx := context.Background()
+	err := gs.GroupCreate(ctx, "testGroupNextBroadcastRound")
+	assert.NoError(t, err)
+
+	// First call should return 1.
+	round, err := gs.GroupNextBroadcastRound(ctx, "testGroupNextBroadcastRound")
+	assert.NoError(t, err)
+	assert.Equal(t, int64(1), round)
+
+	// Second call should return 2.
+	round, err = gs.GroupNextBroadcastRound(ctx, "testGroupNextBroadcastRound")
+	assert.NoError(t, err)
+	assert.Equal(t, int64(2), round)
+
+	// Non-existent group should return an error.
+	_, err = gs.GroupNextBroadcastRound(ctx, "nonexistentGroup")
+	assert.Error(t, err)
+}

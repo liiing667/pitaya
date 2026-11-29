@@ -229,9 +229,14 @@ func (pool *sessionPoolImpl) GetSessionCloseCallbacks() []func(s Session) {
 
 // GetSessionByUID return a session bound to an user id
 func (pool *sessionPoolImpl) GetSessionByUID(uid string) Session {
+	if uid == "" {
+		return nil
+	}
 	// TODO: Block this operation in backend servers
 	if val, ok := pool.sessionsByUID.Load(uid); ok {
-		return val.(Session)
+		if val.(Session).UID() == uid {
+			return val.(Session)
+		}
 	}
 	return nil
 }
@@ -461,7 +466,6 @@ func (s *sessionImpl) Bind(ctx context.Context, uid string) error {
 			s.logger.Warn("A session for this UID %s already existed in this frontend, on session ID %v closing it", val.(Session).ID())
 			val.(Session).Close()
 		}
-		s.pool.sessionsByUID.Store(uid, s)
 	} else {
 		// If frontentID is set this means it is a remote call and the current server
 		// is not the frontend server that received the user request
@@ -480,6 +484,12 @@ func (s *sessionImpl) Bind(ctx context.Context, uid string) error {
 			s.uid = ""
 			return err
 		}
+	}
+
+	// Only store in sessionsByUID after all callbacks succeed, so a failed bind
+	// does not leave a stale entry pointing to a session with an empty UID.
+	if s.IsFrontend {
+		s.pool.sessionsByUID.Store(uid, s)
 	}
 
 	return nil

@@ -1522,3 +1522,64 @@ func TestGetNumberOfConnectedClients(t *testing.T) {
 	connections = sessionPool.GetNumberOfConnectedClients()
 	assert.Equal(t, int64(1), connections)
 }
+
+func TestBindAfterBindCallbackFailsPreservesOldSession(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockEntity := mocks.NewMockNetworkEntity(ctrl)
+	sessionPool := NewSessionPool().(*sessionPoolImpl)
+
+	// Step 1: bind-uid-old — first session binds to "old"
+	oldUID := uuid.New().String()
+	sessionA := sessionPool.NewSession(mockEntity, true).(*sessionImpl)
+	assert.NotNil(t, sessionA)
+	err := sessionA.Bind(context.Background(), oldUID)
+	assert.NoError(t, err)
+	assert.Equal(t, oldUID, sessionA.UID())
+
+	// Verify sessionA is reachable by UID
+	gotA := sessionPool.GetSessionByUID(oldUID)
+	assert.Equal(t, sessionA, gotA)
+
+	// Step 2: Register an afterBindCallback that always fails
+	failErr := errors.New("etcd put binding failed")
+	sessionPool.OnAfterSessionBind(func(ctx context.Context, s Session) error {
+		return failErr
+	})
+	defer func() { sessionPool.afterBindCallbacks = make([]func(ctx context.Context, s Session) error, 0) }()
+
+	// Step 3: bind-uid-new-fails — new session tries to bind "new" but afterBindCallback fails
+	newUID := uuid.New().String()
+	sessionB := sessionPool.NewSession(mockEntity, true).(*sessionImpl)
+	assert.NotNil(t, sessionB)
+	err = sessionB.Bind(context.Background(), newUID)
+	assert.Equal(t, failErr, err)
+	assert.Empty(t, sessionB.UID(), "session B UID should be rolled back")
+
+	// Step 4: read-members — GetSessionByUID("new") must return nil, not the broken session
+	gotNew := sessionPool.GetSessionByUID(newUID)
+	assert.Nil(t, gotNew, "stale session should not be returned for failed-bind UID")
+
+	// Step 5: Original session "old" must still be intact and reachable
+	gotOld := sessionPool.GetSessionByUID(oldUID)
+	assert.Equal(t, sessionA, gotOld, "original session should still be reachable")
+	assert.Equal(t, oldUID, gotOld.UID())
+
+	// Step 6: Push to original connection must still work
+	mockEntity.EXPECT().Push("test.route", []byte("hello")).Return(nil)
+	err = sessionA.Push("test.route", []byte("hello"))
+	assert.NoError(t, err)
+}
+
+func TestGetSessionByUIDEmpty(t *testing.T) {
+	sessionPool := NewSessionPool().(*sessionPoolImpl)
+	assert.Nil(t, sessionPool.GetSessionByUID(""))
+}
+
+func TestGetSessionByUIDMismatchedUID(t *testing.T) {
+	sessionPool := NewSessionPool().(*sessionPoolImpl)
+	// manually inject a stale entry: session with uid="" stored under key "stale"
+	sessionPool.sessionsByUID.Store("stale", sessionPool.NewSession(nil, true))
+	assert.Nil(t, sessionPool.GetSessionByUID("stale"), "session with mismatched UID should not be returned")
+}

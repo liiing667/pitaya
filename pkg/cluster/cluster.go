@@ -45,7 +45,7 @@ type RPCClient interface {
 	Send(route string, data []byte) error
 	SendPush(userID string, frontendSv *Server, push *protos.Push) error
 	SendKick(userID string, serverType string, kick *protos.KickMsg) error
-	BroadcastSessionBind(uid string) error
+	BroadcastSessionBind(uid string, version int64) error
 	Call(ctx context.Context, rpcType protos.RPCType, route *route.Route, session session.Session, msg *message.Message, server *Server) (*protos.Response, error)
 	interfaces.Module
 }
@@ -58,7 +58,7 @@ type SDListener interface {
 
 // RemoteBindingListener listens to session bindings in remote servers
 type RemoteBindingListener interface {
-	OnUserBind(uid, fid string)
+	OnUserBind(uid, fid string, version int64)
 }
 
 // InfoRetriever gets cluster info

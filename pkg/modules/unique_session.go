@@ -45,7 +45,7 @@ func NewUniqueSession(server *cluster.Server, rpcServer cluster.RPCServer, rpcCl
 }
 
 // OnUserBind method should be called when a user binds a session in remote servers
-func (u *UniqueSession) OnUserBind(uid, fid string) {
+func (u *UniqueSession) OnUserBind(uid, fid string, version int64) {
 	if u.server.ID == fid {
 		return
 	}
@@ -63,7 +63,7 @@ func (u *UniqueSession) Init() error {
 		if oldSession != nil {
 			return oldSession.Kick(ctx)
 		}
-		err := u.rpcClient.BroadcastSessionBind(s.UID())
+		err := u.rpcClient.BroadcastSessionBind(s.UID(), s.GetBindVersion())
 		return err
 	})
 	return nil

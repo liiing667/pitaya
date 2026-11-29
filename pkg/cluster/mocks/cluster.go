@@ -151,17 +151,17 @@ func (mr *MockRPCClientMockRecorder) BeforeShutdown() *gomock.Call {
 }
 
 // BroadcastSessionBind mocks base method.
-func (m *MockRPCClient) BroadcastSessionBind(uid string) error {
+func (m *MockRPCClient) BroadcastSessionBind(uid string, version int64) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "BroadcastSessionBind", uid)
+	ret := m.ctrl.Call(m, "BroadcastSessionBind", uid, version)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // BroadcastSessionBind indicates an expected call of BroadcastSessionBind.
-func (mr *MockRPCClientMockRecorder) BroadcastSessionBind(uid interface{}) *gomock.Call {
+func (mr *MockRPCClientMockRecorder) BroadcastSessionBind(uid, version interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "BroadcastSessionBind", reflect.TypeOf((*MockRPCClient)(nil).BroadcastSessionBind), uid)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "BroadcastSessionBind", reflect.TypeOf((*MockRPCClient)(nil).BroadcastSessionBind), uid, version)
 }
 
 // Call mocks base method.
@@ -320,15 +320,15 @@ func (m *MockRemoteBindingListener) EXPECT() *MockRemoteBindingListenerMockRecor
 }
 
 // OnUserBind mocks base method.
-func (m *MockRemoteBindingListener) OnUserBind(uid, fid string) {
+func (m *MockRemoteBindingListener) OnUserBind(uid, fid string, version int64) {
 	m.ctrl.T.Helper()
-	m.ctrl.Call(m, "OnUserBind", uid, fid)
+	m.ctrl.Call(m, "OnUserBind", uid, fid, version)
 }
 
 // OnUserBind indicates an expected call of OnUserBind.
-func (mr *MockRemoteBindingListenerMockRecorder) OnUserBind(uid, fid interface{}) *gomock.Call {
+func (mr *MockRemoteBindingListenerMockRecorder) OnUserBind(uid, fid, version interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "OnUserBind", reflect.TypeOf((*MockRemoteBindingListener)(nil).OnUserBind), uid, fid)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "OnUserBind", reflect.TypeOf((*MockRemoteBindingListener)(nil).OnUserBind), uid, fid, version)
 }
 
 // MockInfoRetriever is a mock of InfoRetriever interface.

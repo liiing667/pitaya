@@ -170,7 +170,7 @@ func (gs *GRPCClient) Send(uid string, d []byte) error {
 }
 
 // BroadcastSessionBind sends the binding information to other servers that may be interested in this info
-func (gs *GRPCClient) BroadcastSessionBind(uid string) error {
+func (gs *GRPCClient) BroadcastSessionBind(uid string, version int64) error {
 	if gs.bindingStorage == nil {
 		return constants.ErrNoBindingStorageModule
 	}
@@ -178,8 +178,9 @@ func (gs *GRPCClient) BroadcastSessionBind(uid string) error {
 	if fid != "" {
 		if c, ok := gs.clientMap.Load(fid); ok {
 			msg := &protos.BindMsg{
-				Uid: uid,
-				Fid: gs.server.ID,
+				Uid:     uid,
+				Fid:     gs.server.ID,
+				Version: version,
 			}
 			ctxT, done := context.WithTimeout(context.Background(), gs.reqTimeout)
 			defer done()

@@ -51,6 +51,7 @@ type sessionPoolImpl struct {
 	sessionIDSvc          *sessionIDService
 	// SessionCount keeps the current number of sessions
 	SessionCount int64
+	bindVersions          sync.Map
 }
 
 // SessionPool centralizes all sessions within a Pitaya app
@@ -66,6 +67,7 @@ type SessionPool interface {
 	CloseAll()
 	AddHandshakeValidator(name string, f func(data *HandshakeData) error)
 	GetNumberOfConnectedClients() int64
+	NextBindVersion(uid string) int64
 	ForEachSession(f func(s Session))
 }
 
@@ -103,6 +105,7 @@ type sessionImpl struct {
 	requestsInFlight    ReqInFlight                           // whether the session is waiting from a response from a remote
 	pool                *sessionPoolImpl
 	logger              interfaces.Logger                     // logger instance for this session
+	bindVersion         int64                                 // monotonically increasing bind version per user
 }
 
 type ReqInFlight struct {
@@ -163,6 +166,8 @@ type Session interface {
 	GetHandshakeData() *HandshakeData
 	ValidateHandshake(data *HandshakeData) error
 	GetHandshakeValidators() map[string]func(data *HandshakeData) error
+	GetBindVersion() int64
+	SetBindVersion(version int64)
 }
 
 type sessionIDService struct {
@@ -322,6 +327,12 @@ func (pool *sessionPoolImpl) GetNumberOfConnectedClients() int64 {
 	return pool.GetSessionCount()
 }
 
+// NextBindVersion atomically increments and returns the next bind version for a user
+func (pool *sessionPoolImpl) NextBindVersion(uid string) int64 {
+	val, _ := pool.bindVersions.LoadOrStore(uid, new(int64))
+	return atomic.AddInt64(val.(*int64), 1)
+}
+
 // ForEachSession iterates through all sessions in the pool and calls f for each one
 func (pool *sessionPoolImpl) ForEachSession(f func(s Session)) {
 	pool.sessionsByID.Range(func(_, value interface{}) bool {
@@ -445,6 +456,9 @@ func (s *sessionImpl) Bind(ctx context.Context, uid string) error {
 	}
 
 	s.uid = uid
+	if s.IsFrontend {
+		s.SetBindVersion(s.pool.NextBindVersion(uid))
+	}
 	for _, cb := range s.pool.sessionBindCallbacks {
 		err := cb(ctx, s)
 		if err != nil {
@@ -842,6 +856,16 @@ func (s *sessionImpl) GetHandshakeData() *HandshakeData {
 // GetHandshakeValidators return the handshake validators associated with the session.
 func (s *sessionImpl) GetHandshakeValidators() map[string]func(data *HandshakeData) error {
 	return s.handshakeValidators
+}
+
+// GetBindVersion returns the bind version for this session
+func (s *sessionImpl) GetBindVersion() int64 {
+	return atomic.LoadInt64(&s.bindVersion)
+}
+
+// SetBindVersion sets the bind version for this session
+func (s *sessionImpl) SetBindVersion(version int64) {
+	atomic.StoreInt64(&s.bindVersion, version)
 }
 
 func (s *sessionImpl) ValidateHandshake(data *HandshakeData) error {

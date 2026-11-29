@@ -152,9 +152,10 @@ func TestRemoteServiceSessionBindRemote(t *testing.T) {
 	msg := &protos.BindMsg{
 		Uid: "uid",
 		Fid: "fid",
+		Version: 1,
 	}
 
-	mockBindingListener.EXPECT().OnUserBind(msg.Uid, msg.Fid)
+	mockBindingListener.EXPECT().OnUserBind(msg.Uid, msg.Fid, msg.Version)
 
 	_, err := svc.SessionBindRemote(context.Background(), msg)
 

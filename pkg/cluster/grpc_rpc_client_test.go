@@ -118,7 +118,7 @@ func TestBroadcastSessionBind(t *testing.T) {
 				})
 			}
 
-			err = g.BroadcastSessionBind(uid)
+			err = g.BroadcastSessionBind(uid, 1)
 			if table.err != nil {
 				assert.EqualError(t, err, table.err.Error())
 			} else {

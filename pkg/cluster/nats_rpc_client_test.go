@@ -147,7 +147,7 @@ func TestNatsRPCClientBroadcastSessionBind(t *testing.T) {
 	// TODO this is ugly, can lead to flaky tests and we could probably do it better
 	time.Sleep(50 * time.Millisecond)
 
-	err = rpcClient.BroadcastSessionBind(uid)
+	err = rpcClient.BroadcastSessionBind(uid, 1)
 	assert.NoError(t, err)
 
 	m := helpers.ShouldEventuallyReceive(t, subChan).(*nats.Msg)

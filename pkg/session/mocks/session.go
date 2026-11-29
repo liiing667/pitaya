@@ -174,6 +174,32 @@ func (mr *MockSessionMockRecorder) GetHandshakeValidators() *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetHandshakeValidators", reflect.TypeOf((*MockSession)(nil).GetHandshakeValidators))
 }
 
+// GetBindVersion mocks base method.
+func (m *MockSession) GetBindVersion() int64 {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetBindVersion")
+	ret0, _ := ret[0].(int64)
+	return ret0
+}
+
+// GetBindVersion indicates an expected call of GetBindVersion.
+func (mr *MockSessionMockRecorder) GetBindVersion() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetBindVersion", reflect.TypeOf((*MockSession)(nil).GetBindVersion))
+}
+
+// SetBindVersion mocks base method.
+func (m *MockSession) SetBindVersion(version int64) {
+	m.ctrl.T.Helper()
+	m.ctrl.Call(m, "SetBindVersion", version)
+}
+
+// SetBindVersion indicates an expected call of SetBindVersion.
+func (mr *MockSessionMockRecorder) SetBindVersion(version interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetBindVersion", reflect.TypeOf((*MockSession)(nil).SetBindVersion), version)
+}
+
 // GetIsFrontend mocks base method.
 func (m *MockSession) GetIsFrontend() bool {
 	m.ctrl.T.Helper()
@@ -744,6 +770,20 @@ func (m *MockSessionPool) GetNumberOfConnectedClients() int64 {
 func (mr *MockSessionPoolMockRecorder) GetNumberOfConnectedClients() *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetNumberOfConnectedClients", reflect.TypeOf((*MockSessionPool)(nil).GetNumberOfConnectedClients))
+}
+
+// NextBindVersion mocks base method.
+func (m *MockSessionPool) NextBindVersion(uid string) int64 {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "NextBindVersion", uid)
+	ret0, _ := ret[0].(int64)
+	return ret0
+}
+
+// NextBindVersion indicates an expected call of NextBindVersion.
+func (mr *MockSessionPoolMockRecorder) NextBindVersion(uid interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "NextBindVersion", reflect.TypeOf((*MockSessionPool)(nil).NextBindVersion), uid)
 }
 
 // ForEachSession mocks base method.

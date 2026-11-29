@@ -103,10 +103,11 @@ func (ns *NatsRPCClient) configure(config config.NatsRPCClientConfig) error {
 }
 
 // BroadcastSessionBind sends the binding information to other servers that may be interested in this info
-func (ns *NatsRPCClient) BroadcastSessionBind(uid string) error {
+func (ns *NatsRPCClient) BroadcastSessionBind(uid string, version int64) error {
 	msg := &protos.BindMsg{
-		Uid: uid,
-		Fid: ns.server.ID,
+		Uid:     uid,
+		Fid:     ns.server.ID,
+		Version: version,
 	}
 	msgData, err := proto.Marshal(msg)
 	if err != nil {

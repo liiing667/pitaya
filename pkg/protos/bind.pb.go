@@ -21,6 +21,7 @@ const _ = proto.ProtoPackageIsVersion2 // please upgrade the proto package
 type BindMsg struct {
 	Uid                  string   `protobuf:"bytes,1,opt,name=uid" json:"uid,omitempty"`
 	Fid                  string   `protobuf:"bytes,2,opt,name=fid" json:"fid,omitempty"`
+	Version              int64    `protobuf:"varint,3,opt,name=version" json:"version,omitempty"`
 	XXX_NoUnkeyedLiteral struct{} `json:"-"`
 	XXX_unrecognized     []byte   `json:"-"`
 	XXX_sizecache        int32    `json:"-"`
@@ -62,6 +63,13 @@ func (m *BindMsg) GetFid() string {
 		return m.Fid
 	}
 	return ""
+}
+
+func (m *BindMsg) GetVersion() int64 {
+	if m != nil {
+		return m.Version
+	}
+	return 0
 }
 
 func init() {

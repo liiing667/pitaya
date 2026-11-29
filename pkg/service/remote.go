@@ -25,6 +25,8 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/golang/protobuf/proto"
@@ -66,6 +68,7 @@ type RemoteService struct {
 	sessionPool            session.SessionPool
 	handlerPool            *HandlerPool
 	remotes                map[string]*component.Remote // all remote method
+	bindVersions           sync.Map                     // uid -> bindVersion (int64); tracks latest seen bind version per user
 }
 
 // NewRemoteService creates and return a new RemoteService
@@ -194,8 +197,22 @@ func (r *RemoteService) Call(ctx context.Context, req *protos.Request) (*protos.
 
 // SessionBindRemote is called when a remote server binds a user session and want us to acknowledge it
 func (r *RemoteService) SessionBindRemote(ctx context.Context, msg *protos.BindMsg) (*protos.Response, error) {
+	// Only apply the bind if its version is newer than the last seen version for this user.
+	// This prevents a late-arriving old bind notification from overwriting a newer binding.
+	lastVal, _ := r.bindVersions.LoadOrStore(msg.Uid, new(int64))
+	lastPtr := lastVal.(*int64)
+	for {
+		current := atomic.LoadInt64(lastPtr)
+		if msg.Version > 0 && msg.Version <= current {
+			logger.Log.Debugf("SessionBindRemote: ignoring stale bind for uid=%s, incoming version=%d, current version=%d", msg.Uid, msg.Version, current)
+			return &protos.Response{Data: []byte("ack")}, nil
+		}
+		if msg.Version == 0 || atomic.CompareAndSwapInt64(lastPtr, current, msg.Version) {
+			break
+		}
+	}
 	for _, r := range r.remoteBindingListeners {
-		r.OnUserBind(msg.Uid, msg.Fid)
+		r.OnUserBind(msg.Uid, msg.Fid, msg.Version)
 	}
 	return &protos.Response{
 		Data: []byte("ack"),

@@ -536,15 +536,15 @@ func (mr *MockSessionMockRecorder) SetOnCloseCallbacks(arg0 interface{}) *gomock
 }
 
 // SetRequestInFlight mocks base method.
-func (m *MockSession) SetRequestInFlight(arg0, arg1 string, arg2 bool) {
+func (m *MockSession) SetRequestInFlight(arg0, arg1, arg2 string, arg3 bool) {
 	m.ctrl.T.Helper()
-	m.ctrl.Call(m, "SetRequestInFlight", arg0, arg1, arg2)
+	m.ctrl.Call(m, "SetRequestInFlight", arg0, arg1, arg2, arg3)
 }
 
 // SetRequestInFlight indicates an expected call of SetRequestInFlight.
-func (mr *MockSessionMockRecorder) SetRequestInFlight(arg0, arg1, arg2 interface{}) *gomock.Call {
+func (mr *MockSessionMockRecorder) SetRequestInFlight(arg0, arg1, arg2, arg3 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetRequestInFlight", reflect.TypeOf((*MockSession)(nil).SetRequestInFlight), arg0, arg1, arg2)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetRequestInFlight", reflect.TypeOf((*MockSession)(nil).SetRequestInFlight), arg0, arg1, arg2, arg3)
 }
 
 // SetSubscriptions mocks base method.

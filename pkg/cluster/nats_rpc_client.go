@@ -178,8 +178,15 @@ func (ns *NatsRPCClient) Call(
 			requestInfo = route.Method
 		}
 
-		session.SetRequestInFlight(requestID, requestInfo, true)
-		defer session.SetRequestInFlight(requestID, "", false)
+		region := ""
+		if r := session.Get(constants.SessionRegionKey); r != nil {
+			if rs, ok := r.(string); ok {
+				region = rs
+			}
+		}
+
+		session.SetRequestInFlight(requestID, requestInfo, region, true)
+		defer session.SetRequestInFlight(requestID, "", "", false)
 	}
 
 	reqTimeout := pcontext.GetFromPropagateCtx(ctx, constants.RequestTimeout)

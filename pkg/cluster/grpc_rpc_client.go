@@ -126,8 +126,15 @@ func (gs *GRPCClient) Call(
 		if route != nil {
 			requestInfo = route.Method
 		}
-		session.SetRequestInFlight(requestID, requestInfo, true)
-		defer session.SetRequestInFlight(requestID, "", false)
+		region := ""
+		if r := session.Get(constants.SessionRegionKey); r != nil {
+			if rs, ok := r.(string); ok {
+				region = rs
+			}
+		}
+
+		session.SetRequestInFlight(requestID, requestInfo, region, true)
+		defer session.SetRequestInFlight(requestID, "", "", false)
 	}
 
 	ctx = pcontext.AddToPropagateCtx(ctx, constants.RequestTimeout, gs.reqTimeout.String())

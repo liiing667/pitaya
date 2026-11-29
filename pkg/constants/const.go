@@ -43,6 +43,11 @@ const (
 	KickRoute = "sys.kick"
 )
 
+// SessionRegionKey is the session data key that stores the player's game region (大区).
+// The framework snapshots its value when a remote request is initiated so that the
+// response can be logged against the originating region rather than the current one.
+var SessionRegionKey = "region"
+
 // SessionCtxKey is the context key where the session will be set
 var SessionCtxKey = "session"
 

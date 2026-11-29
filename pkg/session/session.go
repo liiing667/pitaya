@@ -105,8 +105,16 @@ type sessionImpl struct {
 	logger              interfaces.Logger                     // logger instance for this session
 }
 
+// ReqInFlightEntry holds the per-request metadata captured when a remote request is
+// initiated. It is stored in the in-flight table keyed by request ID.
+type ReqInFlightEntry struct {
+	Route      string // route method name
+	Region     string // game region (大区) from session data at request-initiation time
+	ClearCount int    // incremented once when the entry is removed; always 1 in normal flow
+}
+
 type ReqInFlight struct {
-	m  map[string]string
+	m  map[string]*ReqInFlightEntry
 	mu sync.RWMutex
 }
 
@@ -123,7 +131,7 @@ type Session interface {
 	SetSubscriptions(subscriptions []*nats.Subscription)
 	HasRequestsInFlight() bool
 	GetRequestsInFlight() ReqInFlight
-	SetRequestInFlight(reqID string, reqData string, inFlight bool)
+	SetRequestInFlight(reqID string, route string, region string, inFlight bool)
 
 	Push(route string, v interface{}) error
 	ResponseMID(ctx context.Context, mid uint, v interface{}, err ...bool) error
@@ -193,7 +201,7 @@ func (pool *sessionPoolImpl) NewSession(entity networkentity.NetworkEntity, fron
 		OnCloseCallbacks:    []func(){},
 		IsFrontend:          frontend,
 		pool:                pool,
-		requestsInFlight:    ReqInFlight{m: make(map[string]string)},
+		requestsInFlight:    ReqInFlight{m: make(map[string]*ReqInFlightEntry)},
 		logger:              logger.Log,
 	}
 	if frontend {
@@ -293,8 +301,8 @@ func (pool *sessionPoolImpl) CloseAll() {
 			if s.HasRequestsInFlight() {
 				reqsInFlight := s.GetRequestsInFlight()
 				reqsInFlight.mu.RLock()
-				for _, route := range reqsInFlight.m {
-					logger.Log.Debugf("Session for user %s is waiting on a response for route %s from a remote server. Delaying session close.", s.UID(), route)
+				for _, entry := range reqsInFlight.m {
+					logger.Log.Debugf("Session for user %s is waiting on a response for route %s from a remote server. Delaying session close.", s.UID(), entry.Route)
 				}
 				reqsInFlight.mu.RUnlock()
 				return false
@@ -883,13 +891,23 @@ func (s *sessionImpl) GetRequestsInFlight() ReqInFlight {
 	return s.requestsInFlight
 }
 
-func (s *sessionImpl) SetRequestInFlight(reqID string, reqData string, inFlight bool) {
+func (s *sessionImpl) SetRequestInFlight(reqID string, route string, region string, inFlight bool) {
 	s.requestsInFlight.mu.Lock()
 	if inFlight {
-		s.requestsInFlight.m[reqID] = reqData
+		s.requestsInFlight.m[reqID] = &ReqInFlightEntry{
+			Route:  route,
+			Region: region,
+		}
 	} else {
 		if _, ok := s.requestsInFlight.m[reqID]; ok {
+			s.requestsInFlight.m[reqID].ClearCount++
+			entry := s.requestsInFlight.m[reqID]
 			delete(s.requestsInFlight.m, reqID)
+			s.logger.WithFields(map[string]interface{}{
+				"req_id":    reqID,
+				"region":    entry.Region,
+				"cleared":   entry.ClearCount,
+			}).Info("remote request completed")
 		}
 	}
 	s.requestsInFlight.mu.Unlock()

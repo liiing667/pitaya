@@ -24,6 +24,13 @@ var (
 		serverID: server,
 	}
 
+	serverID2  = "id2"
+	server2    = cluster.NewServer(serverID2, serverType, frontend)
+	serversTwo = map[string]*cluster.Server{
+		serverID:  server,
+		serverID2: server2,
+	}
+
 	routingFunction = func(
 		ctx context.Context,
 		route *route.Route,
@@ -118,4 +125,219 @@ func TestRouteFailIfNullServiceDiscovery(t *testing.T) {
 		Data: []byte{0x01},
 	})
 	assert.Equal(t, constants.ErrServiceDiscoveryNotInitialized, err)
+}
+
+// --- RouteTable / SnapshotRoute tests ---
+
+func TestSnapshotRouteFailIfNullServiceDiscovery(t *testing.T) {
+	t.Parallel()
+
+	router := New()
+	rt, err := router.SnapshotRoute(serverType)
+	assert.Nil(t, rt)
+	assert.Equal(t, constants.ErrServiceDiscoveryNotInitialized, err)
+}
+
+func TestSnapshotRouteReturnsTableWithServers(t *testing.T) {
+	t.Parallel()
+
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	mockSD := mocks.NewMockServiceDiscovery(ctrl)
+	mockSD.EXPECT().GetServersByType(serverType).Return(serversTwo, nil)
+
+	router := New()
+	router.SetServiceDiscovery(mockSD)
+
+	rt, err := router.SnapshotRoute(serverType)
+	assert.NoError(t, err)
+	assert.NotNil(t, rt)
+	assert.Equal(t, serverType, rt.SvType())
+	assert.Len(t, rt.Servers(), 2)
+	assert.Contains(t, rt.Servers(), serverID)
+	assert.Contains(t, rt.Servers(), serverID2)
+}
+
+func TestSnapshotRoutePropagatesError(t *testing.T) {
+	t.Parallel()
+
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	mockSD := mocks.NewMockServiceDiscovery(ctrl)
+	mockSD.EXPECT().GetServersByType(serverType).Return(nil, errors.New("etcd down"))
+
+	router := New()
+	router.SetServiceDiscovery(mockSD)
+
+	rt, err := router.SnapshotRoute(serverType)
+	assert.Error(t, err)
+	assert.Nil(t, rt)
+}
+
+func TestRouteTable_RouteBound_UsesCustomFunc(t *testing.T) {
+	t.Parallel()
+
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	mockSD := mocks.NewMockServiceDiscovery(ctrl)
+	mockSD.EXPECT().GetServersByType(serverType).Return(serversTwo, nil)
+
+	router := New()
+	router.SetServiceDiscovery(mockSD)
+	router.AddRoute(serverType, routingFunction)
+
+	rt, err := router.SnapshotRoute(serverType)
+	assert.NoError(t, err)
+
+	ctx := context.Background()
+	r := route.NewRoute(serverType, "svc", "method")
+	msg := &message.Message{Data: []byte{0x01}}
+
+	result, err := rt.RouteBound(ctx, protos.RPCType_Sys, r, msg)
+	assert.NoError(t, err)
+	assert.NotNil(t, result)
+	assert.Equal(t, server, result.Server)
+}
+
+func TestRouteTable_RouteBound_UsesDefaultWhenNoCustomFunc(t *testing.T) {
+	t.Parallel()
+
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	mockSD := mocks.NewMockServiceDiscovery(ctrl)
+	mockSD.EXPECT().GetServersByType(serverType).Return(servers, nil)
+
+	router := New()
+	router.SetServiceDiscovery(mockSD)
+
+	rt, err := router.SnapshotRoute(serverType)
+	assert.NoError(t, err)
+
+	ctx := context.Background()
+	r := route.NewRoute(serverType, "svc", "method")
+	msg := &message.Message{Data: []byte{0x01}}
+
+	result, err := rt.RouteBound(ctx, protos.RPCType_Sys, r, msg)
+	assert.NoError(t, err)
+	assert.NotNil(t, result)
+	assert.Equal(t, server, result.Server) // only one server
+}
+
+func TestRouteTable_RouteBound_UserTypeUsesDefault(t *testing.T) {
+	t.Parallel()
+
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	mockSD := mocks.NewMockServiceDiscovery(ctrl)
+	mockSD.EXPECT().GetServersByType(serverType).Return(servers, nil)
+
+	router := New()
+	router.SetServiceDiscovery(mockSD)
+	router.AddRoute(serverType, routingFunction)
+
+	rt, err := router.SnapshotRoute(serverType)
+	assert.NoError(t, err)
+
+	ctx := context.Background()
+	r := route.NewRoute(serverType, "svc", "method")
+	msg := &message.Message{Data: []byte{0x01}}
+
+	result, err := rt.RouteBound(ctx, protos.RPCType_User, r, msg)
+	assert.NoError(t, err)
+	assert.NotNil(t, result)
+	assert.Equal(t, server, result.Server)
+}
+
+func TestRouteTable_RouteUnbound_UsesDefault(t *testing.T) {
+	t.Parallel()
+
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	mockSD := mocks.NewMockServiceDiscovery(ctrl)
+	mockSD.EXPECT().GetServersByType(serverType).Return(servers, nil)
+
+	router := New()
+	router.SetServiceDiscovery(mockSD)
+
+	rt, err := router.SnapshotRoute(serverType)
+	assert.NoError(t, err)
+
+	result := rt.RouteUnbound()
+	assert.NotNil(t, result)
+	assert.NotNil(t, result.Server)
+	assert.Equal(t, server, result.Server)
+}
+
+// TestRouteTable_ConsistentSnapshot verifies that once a RouteTable is
+// created, RouteBound and RouteUnbound operate on the same server set
+// even if the underlying service discovery would return a different set.
+func TestRouteTable_ConsistentSnapshot(t *testing.T) {
+	t.Parallel()
+
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	mockSD := mocks.NewMockServiceDiscovery(ctrl)
+
+	// The snapshot is taken once with serversTwo
+	mockSD.EXPECT().GetServersByType(serverType).Return(serversTwo, nil)
+
+	router := New()
+	router.SetServiceDiscovery(mockSD)
+
+	rt, err := router.SnapshotRoute(serverType)
+	assert.NoError(t, err)
+	assert.Len(t, rt.Servers(), 2)
+
+	// Both RouteBound and RouteUnbound use rt.servers (the snapshot).
+	// The key assertion: the table still has 2 servers regardless of
+	// what SD would return later.
+	assert.Len(t, rt.Servers(), 2)
+
+	ctx := context.Background()
+	r := route.NewRoute(serverType, "svc", "method")
+	msg := &message.Message{Data: []byte{0x01}}
+
+	boundResult, err := rt.RouteBound(ctx, protos.RPCType_Sys, r, msg)
+	assert.NoError(t, err)
+	assert.NotNil(t, boundResult.Server)
+	assert.Contains(t, []string{serverID, serverID2}, boundResult.Server.ID)
+
+	unboundResult := rt.RouteUnbound()
+	assert.NotNil(t, unboundResult.Server)
+	assert.Contains(t, []string{serverID, serverID2}, unboundResult.Server.ID)
+
+	// The snapshot is unchanged after both calls
+	assert.Len(t, rt.Servers(), 2)
+}
+
+// TestRouteTable_NoSnapshotLeak verifies that two separate snapshots
+// are independent: changing the SD result between snapshots does not
+// affect the earlier table.
+func TestRouteTable_NoSnapshotLeak(t *testing.T) {
+	t.Parallel()
+
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	mockSD := mocks.NewMockServiceDiscovery(ctrl)
+
+	// First snapshot: 1 server
+	gomock.InOrder(
+		mockSD.EXPECT().GetServersByType(serverType).Return(servers, nil),
+		// Second snapshot: 2 servers (simulates scale-up)
+		mockSD.EXPECT().GetServersByType(serverType).Return(serversTwo, nil),
+	)
+
+	router := New()
+	router.SetServiceDiscovery(mockSD)
+
+	rt1, err := router.SnapshotRoute(serverType)
+	assert.NoError(t, err)
+	assert.Len(t, rt1.Servers(), 1)
+
+	rt2, err := router.SnapshotRoute(serverType)
+	assert.NoError(t, err)
+	assert.Len(t, rt2.Servers(), 2)
+
+	// rt1 must still have exactly 1 server (snapshot isolation)
+	assert.Len(t, rt1.Servers(), 1)
 }

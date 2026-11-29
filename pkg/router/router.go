@@ -33,6 +33,88 @@ import (
 	"github.com/topfreegames/pitaya/v3/pkg/route"
 )
 
+// RouteResult contains the result of a single routing decision,
+// associating a session key with the chosen target server.
+type RouteResult struct {
+	SessionKey string
+	Server     *cluster.Server
+}
+
+// RouteTable holds a consistent snapshot of servers for a given server type,
+// obtained in a single service-discovery call. All routing decisions made
+// through the table share the same snapshot, avoiding races between bound
+// and unbound lookups when the cluster topology changes.
+type RouteTable struct {
+	svType  string
+	servers map[string]*cluster.Server
+	router  *Router
+}
+
+// SnapshotRoute takes a single snapshot of the servers for svType from
+// service discovery and returns a RouteTable that guarantees consistent
+// routing for both bound and unbound users.
+func (r *Router) SnapshotRoute(svType string) (*RouteTable, error) {
+	if r.serviceDiscovery == nil {
+		return nil, constants.ErrServiceDiscoveryNotInitialized
+	}
+	servers, err := r.serviceDiscovery.GetServersByType(svType)
+	if err != nil {
+		return nil, err
+	}
+	return &RouteTable{
+		svType:  svType,
+		servers: servers,
+		router:  r,
+	}, nil
+}
+
+// RouteBound routes a bound user (one with a session key / UID) to its
+// backend using the table's snapshot. When a custom routing function is
+// registered for the server type it is invoked with the snapshot servers;
+// otherwise the default random route is used.
+func (rt *RouteTable) RouteBound(
+	ctx context.Context,
+	rpcType protos.RPCType,
+	rtRoute *route.Route,
+	msg *message.Message,
+) (*RouteResult, error) {
+	if rpcType == protos.RPCType_User {
+		sv := rt.router.defaultRoute(rt.servers)
+		return &RouteResult{SessionKey: "", Server: sv}, nil
+	}
+
+	routeFunc, ok := rt.router.routesMap[rt.svType]
+	if !ok {
+		logger.Log.Debugf("no specific route for svType: %s, using default route", rt.svType)
+		sv := rt.router.defaultRoute(rt.servers)
+		return &RouteResult{SessionKey: "", Server: sv}, nil
+	}
+
+	sv, err := routeFunc(ctx, rtRoute, msg.Data, rt.servers)
+	if err != nil {
+		return nil, err
+	}
+	return &RouteResult{SessionKey: "", Server: sv}, nil
+}
+
+// RouteUnbound routes an unbound (guest) user using the table's snapshot
+// via the default random-route strategy, ensuring it picks from the same
+// server set as RouteBound.
+func (rt *RouteTable) RouteUnbound() *RouteResult {
+	sv := rt.router.defaultRoute(rt.servers)
+	return &RouteResult{SessionKey: "", Server: sv}
+}
+
+// Servers returns the snapshot of servers held by the table (read-only).
+func (rt *RouteTable) Servers() map[string]*cluster.Server {
+	return rt.servers
+}
+
+// SvType returns the server type this table was created for.
+func (rt *RouteTable) SvType() string {
+	return rt.svType
+}
+
 // Router struct
 type Router struct {
 	serviceDiscovery cluster.ServiceDiscovery
